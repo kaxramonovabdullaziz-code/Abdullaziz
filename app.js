@@ -168,7 +168,7 @@
 
       const playerResult = await client
         .from("room_players")
-        .select("user_id, player_name")
+        .select("user_id, player_name, is_alive")
         .eq("room_id", roomId);
 
       if (playerResult.error) throw playerResult.error;
