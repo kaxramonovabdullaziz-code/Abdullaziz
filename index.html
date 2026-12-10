@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#111018">
+  <title>MAFIA ONLINE</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand-mark">M</div>
+      <div><div class="brand">MAFIA <span>ONLINE</span></div><div class="tagline">DO‘STLAR ORASIDAGI SIR</div></div>
+      <div class="online-dot"><i></i> ONLINE</div>
+    </header>
+
+    <section id="home" class="panel hero">
+      <div class="eyebrow">MULTIPLAYER • REAL VAQTDA</div>
+      <h1>Kim do‘st,<br><em>kim xoin?</em></h1>
+      <p class="muted">Xona yarat, do‘stlaringni taklif qil va sirli rollarni aniqlang.</p>
+      <label class="field-label" for="playerName">O‘yinchi ismi</label>
+      <input id="playerName" maxlength="18" placeholder="Ismingizni kiriting" autocomplete="nickname">
+      <button id="createRoom" class="btn primary">＋ XONA YARATISH</button>
+      <div class="or-line"><span>YOKI</span></div>
+      <label class="field-label" for="roomCodeInput">Xona kodi</label>
+      <div class="join-row"><input id="roomCodeInput" maxlength="6" placeholder="MASALAN: A7K2Q9" autocapitalize="characters"><button id="joinRoom" class="btn secondary">KIRISH</button></div>
+      <p id="homeError" class="error" aria-live="polite"></p>
+    </section>
+
+    <section id="lobby" class="panel hidden">
+      <div class="section-head"><div><div class="eyebrow">O‘YIN XONASI</div><h2>Do‘stlarni kutyapmiz</h2></div><span class="pill"><i></i> LOBBY</span></div>
+      <div class="room-code-card">
+        <div><small>XONA KODI</small><strong id="roomCode">------</strong></div>
+        <button id="copyCode" class="icon-btn" aria-label="Kodni nusxalash">⧉</button>
+      </div>
+      <div class="invite-row"><div id="qrcode" class="qr"></div><div><b>QR-kod orqali taklif</b><p class="muted small">Do‘stlaringiz QR-kodni skanerlab, shu xonaga kirishlari mumkin. Yoki xona kodini yuboring.</p></div></div>
+      <div class="players-head"><h3>O‘yinchilar</h3><span id="playerCount" class="count">0/12</span></div>
+      <ul id="playersList" class="players-list"></ul>
+      <p id="lobbyNote" class="muted small">Kamida 4 o‘yinchi kerak. Xona egasi o‘yinni boshlaydi.</p>
+      <button id="startGame" class="btn primary">O‘YINNI BOSHLASH</button>
+      <button id="leaveRoom" class="btn ghost">XONADAN CHIQISH</button>
+      <p id="lobbyError" class="error" aria-live="polite"></p>
+    </section>
+
+    <section id="game" class="panel hidden">
+      <div class="section-head"><div><div class="eyebrow">MAFIA ONLINE</div><h2 id="gameTitle">Sizning rolingiz</h2></div><span id="phasePill" class="pill">BOSHLANDI</span></div>
+      <div class="role-card"><div class="role-symbol">✦</div><small>SIZNING MAXFIY ROLINGIZ</small><strong id="myRole">—</strong><p id="roleDescription" class="muted small">Rol faqat sizga ko‘rinadi.</p></div>
+      <h3>O‘yinchilar</h3>
+      <ul id="gamePlayers" class="players-list"></ul>
+      <p class="muted small">Bu boshlang‘ich versiyada rollar maxfiy tarqatiladi. Keyingi bosqichda tun/kunduz, harakatlar va ovoz berish tizimi qo‘shiladi.</p>
+      <button id="backHome" class="btn ghost">ASOSIY SAHIFAGA</button>
+    </section>
+
+    <footer>MAFIA ONLINE <span>•</span> BETA 0.1</footer>
+  </main>
+  <script src="firebase-config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
