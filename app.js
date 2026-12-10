@@ -1,3 +1,4 @@
+
 (() => {
   const $ = id => document.getElementById(id);
   const sections = ["home", "lobby", "game"];
@@ -9,6 +10,8 @@
   let currentRoom = null;
   let isHost = false;
   let refreshTimer = null;
+  let myRole = null;
+  let busy = false;
 
   function show(name) {
     sections.forEach(s =>
@@ -31,13 +34,19 @@
     }[c]));
   }
 
-  function makeCode() {
-    return Math.random().toString(36).slice(2, 8).toUpperCase();
+  function addGameControls() {
+    if (!$("gameControls")) {
+      $("gamePlayers").insertAdjacentHTML(
+        "beforebegin",
+        '<div id="gameControls"></div>'
+      );
+    }
   }
 
   async function initialize() {
     try {
-      if (!window.supabase || !window.SUPABASE_URL || !window.SUPABASE_KEY) {
+      if (!window.supabase || !window.SUPABASE_URL ||
+          !window.SUPABASE_KEY) {
         throw new Error("Supabase sozlamalari topilmadi.");
       }
 
@@ -59,29 +68,28 @@
 
       if (!uid) throw new Error("Foydalanuvchi aniqlanmadi.");
 
-      const params = new URLSearchParams(location.search);
-      const invited = params.get("room");
+      const invited = new URLSearchParams(location.search)
+        .get("room");
 
       if (invited) {
         $("roomCodeInput").value = invited.toUpperCase();
       }
     } catch (e) {
-      console.error(e);
       error("homeError", "Ulanish xatosi: " + e.message);
     }
   }
 
   async function createRoom() {
     error("homeError", "");
-
     const name = cleanName();
+
     if (!name) {
-      error("homeError", "Avval ismingizni kiriting.");
+      error("homeError", "Ismingizni kiriting.");
       return;
     }
 
     if (!client || !uid) {
-      error("homeError", "Ulanish tayyor emas. Sahifani yangilang.");
+      error("homeError", "Ulanish tayyor emas.");
       return;
     }
 
@@ -102,7 +110,6 @@
 
   async function joinRoom() {
     error("homeError", "");
-
     const name = cleanName();
     const code = $("roomCodeInput").value.trim().toUpperCase();
 
@@ -113,11 +120,6 @@
 
     if (!/^[A-Z0-9]{6}$/.test(code)) {
       error("homeError", "6 belgili xona kodini kiriting.");
-      return;
-    }
-
-    if (!client || !uid) {
-      error("homeError", "Ulanish tayyor emas.");
       return;
     }
 
@@ -151,7 +153,7 @@
   }
 
   async function refreshRoom() {
-    if (!client || !roomId) return;
+    if (!client || !roomId || busy) return;
 
     try {
       const roomResult = await client
@@ -180,7 +182,9 @@
 
       $("playersList").innerHTML = players.map(p =>
         `<li>
-          <span class="avatar">${escapeHtml((p.player_name || "?")[0].toUpperCase())}</span>
+          <span class="avatar">${escapeHtml(
+            (p.player_name || "?")[0].toUpperCase()
+          )}</span>
           ${escapeHtml(p.player_name)}
           ${p.user_id === currentRoom.host_id
             ? '<span class="host">BOSHLovchi</span>' : ""}
@@ -201,7 +205,8 @@
         });
       }
 
-      if (currentRoom.status === "started") {
+      if (currentRoom.status === "started" ||
+          currentRoom.status === "finished") {
         await showGame(players);
       } else {
         show("lobby");
@@ -215,9 +220,7 @@
 
   async function showGame(players) {
     show("game");
-
-    $("phasePill").textContent = "O‘YIN BOSHLANDI";
-    $("gameTitle").textContent = "Sizning rolingiz";
+    addGameControls();
 
     const { data, error: err } = await client
       .from("private_roles")
@@ -232,27 +235,186 @@
       return;
     }
 
-    const role = data?.role || "Rol topilmadi";
+    myRole = data?.role || null;
 
-    $("myRole").textContent = role.toUpperCase();
+    $("myRole").textContent =
+      myRole ? myRole.toUpperCase() : "ROL TOPILMADI";
 
     const descriptions = {
       Don: "Mafia jamoasining yetakchisi.",
       Mafia: "Mafia jamoasidasiz.",
-      Komissar: "Sizning vazifangiz o‘yinchilarni tekshirish.",
-      Doktor: "Sizning vazifangiz o‘yinchilarni himoya qilish.",
+      Komissar: "O‘yinchilarni tekshiring.",
+      Doktor: "O‘yinchilarni himoya qiling.",
       "Tinch aholi": "Shubhali o‘yinchilarni muhokama qiling."
     };
 
     $("roleDescription").textContent =
-      descriptions[role] || "";
+      descriptions[myRole] || "";
+
+    $("phasePill").textContent =
+      currentRoom.status === "finished"
+        ? "O‘YIN TUGADI"
+        : currentRoom.phase === "night" ? "TUN" : "KUN";
+
+    $("gameTitle").textContent =
+      currentRoom.status === "finished"
+        ? "G‘OLIB ANIQLANDI"
+        : "Sizning rolingiz";
 
     $("gamePlayers").innerHTML = players.map(p =>
       `<li>
-        <span class="avatar">${escapeHtml((p.player_name || "?")[0].toUpperCase())}</span>
+        <span class="avatar">${escapeHtml(
+          (p.player_name || "?")[0].toUpperCase()
+        )}</span>
         ${escapeHtml(p.player_name)}
+        ${p.is_alive === false
+          ? '<span class="host">O‘YINDAN CHIQDI</span>' : ""}
       </li>`
     ).join("");
+
+    if (currentRoom.status === "finished") {
+      $("roleDescription").textContent =
+        currentRoom.winner === "mafia"
+          ? "Mafia jamoasi g‘olib!"
+          : "Tinch aholi g‘olib!";
+      $("gameControls").innerHTML = "";
+      return;
+    }
+
+    renderActions(players);
+  }
+
+  function renderActions(players) {
+    const area = $("gameControls");
+    const alive = players.filter(p => p.is_alive !== false);
+    const targets = alive.filter(p => p.user_id !== uid);
+
+    let action = null;
+    let label = "";
+
+    if (currentRoom.phase === "night") {
+      if (myRole === "Don" || myRole === "Mafia") {
+        action = "mafia";
+        label = "Nishonni tanlash";
+      } else if (myRole === "Komissar") {
+        action = "investigate";
+        label = "Tekshirish";
+      } else if (myRole === "Doktor") {
+        action = "protect";
+        label = "Himoya qilish";
+      }
+    } else if (currentRoom.phase === "day") {
+      action = "vote";
+      label = "Ovoz berish";
+    }
+
+    let html = `<h3>${currentRoom.phase === "night"
+      ? "Tungi harakat"
+      : "Kunduzgi ovoz berish"}</h3>`;
+
+    if (action && targets.length) {
+      html += `
+        <label class="field-label" for="targetPlayer">
+          O‘yinchini tanlang
+        </label>
+        <select id="targetPlayer">
+          ${targets.map(p =>
+            `<option value="${p.user_id}">
+              ${escapeHtml(p.player_name)}
+            </option>`
+          ).join("")}
+        </select>
+        <button id="actionButton" class="btn primary">
+          ${label}
+        </button>`;
+    } else {
+      html += `<p class="muted small">
+        Hozir siz uchun harakat mavjud emas.
+      </p>`;
+    }
+
+    if (isHost) {
+      html += `
+        <button id="advanceButton" class="btn secondary">
+          ${currentRoom.phase === "night"
+            ? "KUNNI BOSHLASH"
+            : "TUNNI BOSHLASH"}
+        </button>`;
+    }
+
+    area.innerHTML = html;
+
+    const actionButton = $("actionButton");
+    if (actionButton) {
+      actionButton.onclick = submitAction;
+    }
+
+    const advanceButton = $("advanceButton");
+    if (advanceButton) {
+      advanceButton.onclick = advancePhase;
+    }
+  }
+
+  async function submitAction() {
+    const target = $("targetPlayer")?.value;
+    if (!target || busy) return;
+
+    busy = true;
+    try {
+      const action = currentRoom.phase === "day"
+        ? "vote"
+        : myRole === "Komissar"
+          ? "investigate"
+          : myRole === "Doktor"
+            ? "protect"
+            : "mafia";
+
+      const { error: err } = await client.rpc(
+        "submit_game_action",
+        {
+          p_room_id: roomId,
+          p_target_id: target,
+          p_action_type: action
+        }
+      );
+
+      if (err) throw err;
+
+      error("lobbyError", "");
+      alert("Harakatingiz qabul qilindi!");
+    } catch (e) {
+      alert("Xatolik: " + e.message);
+    } finally {
+      busy = false;
+      await refreshRoom();
+    }
+  }
+
+  async function advancePhase() {
+    if (!isHost || busy) return;
+
+    busy = true;
+    try {
+      const { data, error: err } = await client.rpc(
+        "advance_game_phase",
+        { p_room_id: roomId }
+      );
+
+      if (err) throw err;
+
+      if (data === "MAFIA_WIN") {
+        alert("Mafia jamoasi g‘olib!");
+      } else if (data === "TOWN_WIN") {
+        alert("Tinch aholi g‘olib!");
+      }
+
+      await refreshRoom();
+    } catch (e) {
+      alert("Bosqich almashtirilmadi: " + e.message);
+    } finally {
+      busy = false;
+      await refreshRoom();
+    }
   }
 
   async function startGame() {
@@ -278,9 +440,13 @@
     roomId = null;
     roomCode = null;
     currentRoom = null;
+    myRole = null;
     isHost = false;
 
     show("home");
+    refreshTimer = setInterval(() => {
+      if (roomId) refreshRoom();
+    }, 3000);
   }
 
   $("createRoom").addEventListener("click", createRoom);
