@@ -1,0 +1,12 @@
+{
+  "id": "/Abdullaziz/",
+  "name": "MAFIA ONLINE",
+  "short_name": "MAFIA",
+  "description": "MAFIA ONLINE",
+  "start_url": "/Abdullaziz/index.html",
+  "scope": "/Abdullaziz/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#111018",
+  "theme_color": "#111018"
+}
